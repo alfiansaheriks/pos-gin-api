@@ -3,6 +3,7 @@ package router
 import (
 	"pos-gin-api/internal/module/category"
 	"pos-gin-api/internal/module/inventory"
+	"pos-gin-api/internal/module/products"
 
 	"github.com/gin-gonic/gin"
 )
@@ -10,6 +11,7 @@ import (
 type Container struct {
 	CategoryHandler  *category.Handler
 	InventoryHandler *inventory.Handler
+	ProductsHandler  *products.Handler
 }
 
 type Server struct {
@@ -41,6 +43,13 @@ func RegisterRoutes(engine *gin.Engine, container *Container) {
 		{
 			inventory.POST("", container.InventoryHandler.CreateInventory)
 			inventory.PUT("/:product_id/stock", container.InventoryHandler.UpdateStock)
+		}
+		products := api.Group("/products")
+		{
+			products.POST("", container.ProductsHandler.Create)
+			products.GET("", container.ProductsHandler.GetAll)
+			products.GET("/:id", container.ProductsHandler.GetById)
+			products.PUT("/:id", container.ProductsHandler.Update)
 		}
 	}
 }

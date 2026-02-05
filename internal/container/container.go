@@ -5,6 +5,7 @@ import (
 
 	"pos-gin-api/internal/module/category"
 	"pos-gin-api/internal/module/inventory"
+	"pos-gin-api/internal/module/products"
 	"pos-gin-api/internal/router"
 
 	"gorm.io/gorm"
@@ -19,6 +20,9 @@ type ServiceContainer struct {
 	inventoryRepository *inventory.Repository
 	inventoryService    *inventory.Service
 	inventoryHandler    *inventory.Handler
+	productsRepository  *products.Repository
+	productsService     *products.Service
+	productsHandler     *products.Handler
 }
 
 func New(db *gorm.DB) (*ServiceContainer, error) {
@@ -26,7 +30,7 @@ func New(db *gorm.DB) (*ServiceContainer, error) {
 		db: db,
 	}
 
-	if err := db.AutoMigrate(&category.Category{}, &inventory.Inventory{}); err != nil {
+	if err := db.AutoMigrate(&category.Category{}, &inventory.Inventory{}, &products.Product{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
 
@@ -55,6 +59,13 @@ func (sc *ServiceContainer) initInventoryModule() error {
 	sc.inventoryRepository = inventory.NewRepository(sc.db)
 	sc.inventoryService = inventory.NewService(sc.inventoryRepository)
 	sc.inventoryHandler = inventory.NewHandler(sc.inventoryService)
+	return nil
+}
+
+func (sc *ServiceContainer) initProductsModule() error {
+	sc.productsRepository = products.NewRepository(sc.db)
+	sc.productsService = products.NewService(sc.productsRepository)
+	sc.productsHandler = products.NewHandler(sc.productsService)
 	return nil
 }
 
