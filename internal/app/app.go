@@ -4,48 +4,39 @@ import (
 	"fmt"
 
 	"pos-gin-api/internal/config"
+	"pos-gin-api/internal/container"
 	"pos-gin-api/internal/infra/database"
-	"pos-gin-api/internal/module/category"
 	"pos-gin-api/internal/router"
-
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 )
 
 type App struct {
 	config *config.Config
-	db     *gorm.DB
-	router *gin.Engine
+	sr     *router.Server
 }
 
 func NewApp() (*App, error) {
+	// Load configuration
 	cfg := config.LoadConfig()
 
+	// Initialize database
 	db := database.NewDatabase(cfg.DbUrl)
 
-	// Migrate models
-	if err := db.AutoMigrate(&category.Category{}); err != nil {
-		return nil, fmt.Errorf("failed to migrate: %w", err)
+	// Initialize service container with all dependencies
+	svc, err := container.New(db)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize container: %w", err)
 	}
-
-	// Initialize dependencies
-	categoryRepo := category.NewRepository(db)
-	categoryService := category.NewService(categoryRepo)
-	categoryHandler := category.NewHandler(categoryService)
 
 	// Setup router
-	cont := &router.Container{
-		CategoryHandler: categoryHandler,
-	}
-	gr := router.SetupRouter(cont)
+	sr := router.NewServer()
+	router.RegisterRoutes(sr.Engine, svc.GetRouterContainer())
 
 	return &App{
 		config: cfg,
-		db:     db,
-		router: gr,
+		sr:     sr,
 	}, nil
 }
 
 func (a *App) Run() error {
-	return a.router.Run(":" + a.config.Port)
+	return a.sr.Run(":" + a.config.Port)
 }

@@ -1,0 +1,66 @@
+package container
+
+import (
+	"fmt"
+
+	"pos-gin-api/internal/module/category"
+	"pos-gin-api/internal/module/inventory"
+	"pos-gin-api/internal/router"
+
+	"gorm.io/gorm"
+)
+
+// ServiceContainer holds all application dependencies
+type ServiceContainer struct {
+	db                  *gorm.DB
+	categoryRepository  *category.Repository
+	categoryService     *category.Service
+	categoryHandler     *category.Handler
+	inventoryRepository *inventory.Repository
+	inventoryService    *inventory.Service
+	inventoryHandler    *inventory.Handler
+}
+
+func New(db *gorm.DB) (*ServiceContainer, error) {
+	sc := &ServiceContainer{
+		db: db,
+	}
+
+	if err := db.AutoMigrate(&category.Category{}, &inventory.Inventory{}); err != nil {
+		return nil, fmt.Errorf("failed to migrate database: %w", err)
+	}
+
+	if err := sc.initModules(); err != nil {
+		return nil, err
+	}
+
+	return sc, nil
+}
+
+func (sc *ServiceContainer) initModules() error {
+	if err := sc.initCategoryModule(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (sc *ServiceContainer) initCategoryModule() error {
+	sc.categoryRepository = category.NewRepository(sc.db)
+	sc.categoryService = category.NewService(sc.categoryRepository)
+	sc.categoryHandler = category.NewHandler(sc.categoryService)
+	return nil
+}
+
+func (sc *ServiceContainer) initInventoryModule() error {
+	sc.inventoryRepository = inventory.NewRepository(sc.db)
+	sc.inventoryService = inventory.NewService(sc.inventoryRepository)
+	sc.inventoryHandler = inventory.NewHandler(sc.inventoryService)
+	return nil
+}
+
+func (sc *ServiceContainer) GetRouterContainer() *router.Container {
+	return &router.Container{
+		CategoryHandler:  sc.categoryHandler,
+		InventoryHandler: sc.inventoryHandler,
+	}
+}
