@@ -8,6 +8,7 @@ import (
 	"pos-gin-api/internal/module/inventory"
 	"pos-gin-api/internal/module/products"
 	"pos-gin-api/internal/module/stockmovement"
+	"pos-gin-api/internal/module/transaction"
 	"pos-gin-api/internal/router"
 
 	"gorm.io/gorm"
@@ -27,6 +28,9 @@ type ServiceContainer struct {
 	productsHandler         *products.Handler
 	stockMovementRepository *stockmovement.Repository
 	stockMovementService    *stockmovement.Service
+	transactionRepository   *transaction.Repository
+	transactionService      *transaction.Service
+	transactionHandler      *transaction.Handler
 }
 
 func New(db *gorm.DB) (*ServiceContainer, error) {
@@ -34,7 +38,7 @@ func New(db *gorm.DB) (*ServiceContainer, error) {
 		db: db,
 	}
 
-	if err := db.AutoMigrate(&models.Category{}, &models.Inventory{}, &models.Product{}, &models.StockMovement{}); err != nil {
+	if err := db.AutoMigrate(&models.Category{}, &models.Inventory{}, &models.Product{}, &models.StockMovement{}, &models.Transaction{}, &models.TransactionItem{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
 
@@ -56,6 +60,9 @@ func (sc *ServiceContainer) initModules() error {
 		return err
 	}
 	if err := sc.initProductsModule(); err != nil {
+		return err
+	}
+	if err := sc.initTransactionRepository(); err != nil {
 		return err
 	}
 	return nil
@@ -88,10 +95,18 @@ func (sc *ServiceContainer) initStockMovementModule() error {
 	return nil
 }
 
+func (sc *ServiceContainer) initTransactionRepository() error {
+	sc.transactionRepository = transaction.NewRepository(sc.db)
+	sc.transactionService = transaction.NewService(sc.transactionRepository, sc.db, sc.productsRepository, sc.stockMovementService)
+	sc.transactionHandler = transaction.NewHandler(sc.transactionService)
+	return nil
+}
+
 func (sc *ServiceContainer) GetRouterContainer() *router.Container {
 	return &router.Container{
-		CategoryHandler:  sc.categoryHandler,
-		ProductsHandler:  sc.productsHandler,
-		InventoryHandler: sc.inventoryHandler,
+		CategoryHandler:    sc.categoryHandler,
+		ProductsHandler:    sc.productsHandler,
+		InventoryHandler:   sc.inventoryHandler,
+		TransactionHandler: sc.transactionHandler,
 	}
 }

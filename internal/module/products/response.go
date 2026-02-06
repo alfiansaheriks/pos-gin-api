@@ -3,12 +3,12 @@ package products
 import "pos-gin-api/internal/models"
 
 type ProductResponse struct {
-	ID           uint    `json:"id"`
-	CategoryID   uint    `json:"category_id"`
-	CategoryName string  `json:"category_name"`
-	Name         string  `json:"name"`
-	Description  string  `json:"description"`
-	Price        float64 `json:"price"`
+	ID           uint   `json:"id"`
+	CategoryID   uint   `json:"category_id"`
+	CategoryName string `json:"category_name"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Price        int64  `json:"price"`
 }
 
 func ToProductResponse(product *models.Product) *ProductResponse {
