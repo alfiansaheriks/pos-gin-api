@@ -7,6 +7,7 @@ import (
 	"pos-gin-api/internal/module/category"
 	"pos-gin-api/internal/module/inventory"
 	"pos-gin-api/internal/module/products"
+	"pos-gin-api/internal/module/stockmovement"
 	"pos-gin-api/internal/router"
 
 	"gorm.io/gorm"
@@ -14,16 +15,18 @@ import (
 
 // ServiceContainer holds all application dependencies
 type ServiceContainer struct {
-	db                  *gorm.DB
-	categoryRepository  *category.Repository
-	categoryService     *category.Service
-	categoryHandler     *category.Handler
-	inventoryRepository *inventory.Repository
-	inventoryService    *inventory.Service
-	inventoryHandler    *inventory.Handler
-	productsRepository  *products.Repository
-	productsService     *products.Service
-	productsHandler     *products.Handler
+	db                      *gorm.DB
+	categoryRepository      *category.Repository
+	categoryService         *category.Service
+	categoryHandler         *category.Handler
+	inventoryRepository     *inventory.Repository
+	inventoryService        *inventory.Service
+	inventoryHandler        *inventory.Handler
+	productsRepository      *products.Repository
+	productsService         *products.Service
+	productsHandler         *products.Handler
+	stockMovementRepository *stockmovement.Repository
+	stockMovementService    *stockmovement.Service
 }
 
 func New(db *gorm.DB) (*ServiceContainer, error) {
@@ -31,7 +34,7 @@ func New(db *gorm.DB) (*ServiceContainer, error) {
 		db: db,
 	}
 
-	if err := db.AutoMigrate(&models.Category{}, &models.Inventory{}, &models.Product{}); err != nil {
+	if err := db.AutoMigrate(&models.Category{}, &models.Inventory{}, &models.Product{}, &models.StockMovement{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
 
@@ -49,6 +52,9 @@ func (sc *ServiceContainer) initModules() error {
 	if err := sc.initInventoryModule(); err != nil {
 		return err
 	}
+	if err := sc.initStockMovementModule(); err != nil {
+		return err
+	}
 	if err := sc.initProductsModule(); err != nil {
 		return err
 	}
@@ -64,7 +70,7 @@ func (sc *ServiceContainer) initCategoryModule() error {
 
 func (sc *ServiceContainer) initProductsModule() error {
 	sc.productsRepository = products.NewRepository(sc.db)
-	sc.productsService = products.NewService(sc.productsRepository, sc.inventoryService)
+	sc.productsService = products.NewService(sc.productsRepository, sc.inventoryService, sc.stockMovementService)
 	sc.productsHandler = products.NewHandler(sc.productsService)
 	return nil
 }
@@ -73,6 +79,12 @@ func (sc *ServiceContainer) initInventoryModule() error {
 	sc.inventoryRepository = inventory.NewRepository(sc.db)
 	sc.inventoryService = inventory.NewService(sc.inventoryRepository, sc.db)
 	sc.inventoryHandler = inventory.NewHandler(sc.inventoryService)
+	return nil
+}
+
+func (sc *ServiceContainer) initStockMovementModule() error {
+	sc.stockMovementRepository = stockmovement.NewRepository(sc.db)
+	sc.stockMovementService = stockmovement.NewService(sc.stockMovementRepository, sc.inventoryRepository, sc.db)
 	return nil
 }
 

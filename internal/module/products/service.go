@@ -4,17 +4,23 @@ import (
 	"errors"
 	"pos-gin-api/internal/models"
 	"pos-gin-api/internal/module/inventory"
+	"pos-gin-api/internal/module/stockmovement"
 
 	"gorm.io/gorm"
 )
 
 type Service struct {
-	repo             *Repository
-	inventoryService *inventory.Service
+	repo                 *Repository
+	inventoryService     *inventory.Service
+	stockMovementService *stockmovement.Service
 }
 
-func NewService(repo *Repository, inventoryService *inventory.Service) *Service {
-	return &Service{repo: repo, inventoryService: inventoryService}
+func NewService(repo *Repository, inventoryService *inventory.Service, stockMovementService *stockmovement.Service) *Service {
+	return &Service{
+		repo:                 repo,
+		inventoryService:     inventoryService,
+		stockMovementService: stockMovementService,
+	}
 }
 
 func (s *Service) Create(req CreateProductRequest) (*models.Product, error) {
@@ -40,7 +46,20 @@ func (s *Service) Create(req CreateProductRequest) (*models.Product, error) {
 
 		if err := s.inventoryService.CreateWithTx(tx, inventory.CreateInventoryRequest{
 			ProductID: p.ID,
-			Stock:     req.InitialStock,
+			Stock:     0,
+		}); err != nil {
+			return err
+		}
+
+		if s.stockMovementService == nil {
+			return errors.New("stock movement service is not initialized")
+		}
+
+		if err := s.stockMovementService.CreateWithTx(tx, stockmovement.CreateStockMovementRequest{
+			ProductID: p.ID,
+			Type:      "IN",
+			Quantity:  req.InitialStock,
+			Note:      "Initial stock on product creation",
 		}); err != nil {
 			return err
 		}
