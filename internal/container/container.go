@@ -3,6 +3,7 @@ package container
 import (
 	"fmt"
 
+	"pos-gin-api/internal/models"
 	"pos-gin-api/internal/module/category"
 	"pos-gin-api/internal/module/inventory"
 	"pos-gin-api/internal/module/products"
@@ -30,7 +31,7 @@ func New(db *gorm.DB) (*ServiceContainer, error) {
 		db: db,
 	}
 
-	if err := db.AutoMigrate(&category.Category{}, &inventory.Inventory{}, &products.Product{}); err != nil {
+	if err := db.AutoMigrate(&models.Category{}, &models.Inventory{}, &models.Product{}); err != nil {
 		return nil, fmt.Errorf("failed to migrate database: %w", err)
 	}
 
@@ -45,6 +46,12 @@ func (sc *ServiceContainer) initModules() error {
 	if err := sc.initCategoryModule(); err != nil {
 		return err
 	}
+	if err := sc.initInventoryModule(); err != nil {
+		return err
+	}
+	if err := sc.initProductsModule(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -55,23 +62,24 @@ func (sc *ServiceContainer) initCategoryModule() error {
 	return nil
 }
 
-func (sc *ServiceContainer) initInventoryModule() error {
-	sc.inventoryRepository = inventory.NewRepository(sc.db)
-	sc.inventoryService = inventory.NewService(sc.inventoryRepository)
-	sc.inventoryHandler = inventory.NewHandler(sc.inventoryService)
+func (sc *ServiceContainer) initProductsModule() error {
+	sc.productsRepository = products.NewRepository(sc.db)
+	sc.productsService = products.NewService(sc.productsRepository, sc.inventoryService)
+	sc.productsHandler = products.NewHandler(sc.productsService)
 	return nil
 }
 
-func (sc *ServiceContainer) initProductsModule() error {
-	sc.productsRepository = products.NewRepository(sc.db)
-	sc.productsService = products.NewService(sc.productsRepository)
-	sc.productsHandler = products.NewHandler(sc.productsService)
+func (sc *ServiceContainer) initInventoryModule() error {
+	sc.inventoryRepository = inventory.NewRepository(sc.db)
+	sc.inventoryService = inventory.NewService(sc.inventoryRepository, sc.db)
+	sc.inventoryHandler = inventory.NewHandler(sc.inventoryService)
 	return nil
 }
 
 func (sc *ServiceContainer) GetRouterContainer() *router.Container {
 	return &router.Container{
 		CategoryHandler:  sc.categoryHandler,
+		ProductsHandler:  sc.productsHandler,
 		InventoryHandler: sc.inventoryHandler,
 	}
 }

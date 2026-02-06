@@ -1,7 +1,7 @@
 package category
 
 import (
-	"net/http"
+	"pos-gin-api/internal/shared"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -20,44 +20,47 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) Create(c *gin.Context) {
 	var req CreateCategoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		shared.SendBadRequest(c, "Invalid request", err.Error())
 		return
 	}
 
 	category, err := h.service.Create(req)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		shared.SendInternalServerError(c, "Failed to create category", err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, ToCategoryResponse(category))
+	shared.SendCreated(c, "Category created successfully", ToCategoryResponse(category))
 }
 
 func (h *Handler) GetAll(c *gin.Context) {
 	categories, err := h.service.GetAll()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		shared.SendInternalServerError(c, "Failed to fetch categories", err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, ToCategoryResponses(categories))
+	shared.SendOK(c, "Categories fetched successfully", ToCategoryResponses(categories))
 }
 
 func (h *Handler) Update(c *gin.Context) {
-	id, _ := strconv.Atoi(c.Param("id"))
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		shared.SendBadRequest(c, "Invalid ID", err.Error())
+		return
+	}
 
 	var req UpdateCategoryRequest
-
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		shared.SendBadRequest(c, "Invalid request", err.Error())
 		return
 	}
 
 	category, err := h.service.Update(uint(id), req)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		shared.SendNotFound(c, "Category not found", err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, ToCategoryResponse(category))
+	shared.SendOK(c, "Category updated successfully", ToCategoryResponse(category))
 }

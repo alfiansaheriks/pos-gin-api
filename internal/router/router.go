@@ -33,23 +33,30 @@ func RegisterRoutes(engine *gin.Engine, container *Container) {
 	// API routes
 	api := engine.Group("/api/v1")
 	{
+		// Categories routes
 		categories := api.Group("/categories")
 		{
 			categories.POST("", container.CategoryHandler.Create)
 			categories.GET("", container.CategoryHandler.GetAll)
 			categories.PUT("/:id", container.CategoryHandler.Update)
 		}
-		inventory := api.Group("/inventory")
-		{
-			inventory.POST("", container.InventoryHandler.CreateInventory)
-			inventory.PUT("/:product_id/stock", container.InventoryHandler.UpdateStock)
-		}
+
+		// Products routes
 		products := api.Group("/products")
 		{
 			products.POST("", container.ProductsHandler.Create)
 			products.GET("", container.ProductsHandler.GetAll)
-			products.GET("/:id", container.ProductsHandler.GetById)
+			products.GET("/:id", container.ProductsHandler.GetByID)
 			products.PUT("/:id", container.ProductsHandler.Update)
+			products.DELETE("/:id", container.ProductsHandler.Delete)
+		}
+
+		// Inventory routes
+		inventory := api.Group("/inventory")
+		{
+			inventory.GET("/:product_id", container.InventoryHandler.GetByProductID)
+			inventory.POST("", container.InventoryHandler.CreateInventory)
+			inventory.PUT("/:product_id/stock", container.InventoryHandler.UpdateStock)
 		}
 	}
 }

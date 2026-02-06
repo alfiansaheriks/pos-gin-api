@@ -1,54 +1,95 @@
 package products
 
-import "errors"
+import (
+	"errors"
+	"pos-gin-api/internal/models"
+	"pos-gin-api/internal/module/inventory"
+
+	"gorm.io/gorm"
+)
 
 type Service struct {
-	repo *Repository
+	repo             *Repository
+	inventoryService *inventory.Service
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, inventoryService *inventory.Service) *Service {
+	return &Service{repo: repo, inventoryService: inventoryService}
 }
 
-func (s *Service) Create(req ProductRequest) (*Product, error) {
-	prd := &Product{
-		Name:        req.Name,
-		Description: req.Description,
-		Price:       req.Price,
+func (s *Service) Create(req CreateProductRequest) (*models.Product, error) {
+	_, err := s.repo.FindBySku(req.Sku)
+	if err == nil {
+		return nil, errors.New("Sku already exists")
 	}
 
-	if err := s.repo.Create(prd); err != nil {
-		return nil, err
-	}
+	var product *models.Product
 
-	return prd, nil
-}
+	err = s.inventoryService.DB().Transaction(func(tx *gorm.DB) error {
+		p := &models.Product{
+			Name:        req.Name,
+			Sku:         req.Sku,
+			Description: req.Description,
+			Price:       req.Price,
+			CategoryID:  req.CategoryID,
+		}
 
-func (s *Service) GetById(id uint) (*Product, error) {
-	return s.repo.FindById(id)
-}
+		if err := s.repo.CreateTx(tx, p); err != nil {
+			return err
+		}
 
-func (s *Service) GetAll() ([]Product, error) {
-	return s.repo.FindAll()
-}
+		if err := s.inventoryService.CreateWithTx(tx, inventory.CreateInventoryRequest{
+			ProductID: p.ID,
+			Stock:     req.InitialStock,
+		}); err != nil {
+			return err
+		}
 
-func (s *Service) Update(id uint, req ProductRequest) (*Product, error) {
-	if req.Name == "" {
-		return nil, errors.New("product name cannot be empty")
-	}
+		product = p
+		return nil
+	})
 
-	prd, err := s.repo.FindById(id)
 	if err != nil {
 		return nil, err
 	}
 
-	prd.Name = req.Name
-	prd.Description = req.Description
-	prd.Price = req.Price
+	return product, nil
+}
 
-	if err := s.repo.Update(prd); err != nil {
+func (s *Service) GetAll() ([]models.Product, error) {
+	return s.repo.FindAll()
+}
+
+func (s *Service) GetByID(id uint) (*models.Product, error) {
+	return s.repo.FindByID(id)
+}
+
+func (s *Service) Update(id uint, req UpdateProductRequest) (*models.Product, error) {
+	if req.Name == "" {
+		return nil, errors.New("product name cannot be empty")
+	}
+
+	if req.Price <= 0 {
+		return nil, errors.New("product price must be greater than 0")
+	}
+
+	product, err := s.repo.FindByID(id)
+	if err != nil {
 		return nil, err
 	}
 
-	return prd, nil
+	product.CategoryID = req.CategoryID
+	product.Name = req.Name
+	product.Description = req.Description
+	product.Price = req.Price
+
+	if err := s.repo.Update(product); err != nil {
+		return nil, err
+	}
+
+	return product, nil
+}
+
+func (s *Service) Delete(id uint) error {
+	return s.repo.Delete(id)
 }

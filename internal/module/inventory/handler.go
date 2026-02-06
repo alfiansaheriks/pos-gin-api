@@ -1,7 +1,7 @@
 package inventory
 
 import (
-	"net/http"
+	"pos-gin-api/internal/shared"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -18,33 +18,53 @@ func NewHandler(service *Service) *Handler {
 func (h *Handler) CreateInventory(c *gin.Context) {
 	var req CreateInventoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"errors": err.Error()})
+		shared.SendBadRequest(c, "Invalid request payload", err.Error())
 		return
 	}
 
 	inv, err := h.service.Create(req)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		shared.SendBadRequest(c, "Failed to create inventory", err.Error())
 		return
 	}
 
-	c.JSON(http.StatusCreated, ToInventoryResponse(inv))
+	shared.SendCreated(c, "Inventory created successfully", ToInventoryResponse(inv))
 }
 
 func (h *Handler) UpdateStock(c *gin.Context) {
-	productID, _ := strconv.Atoi(c.Param("product_id"))
+	productID, err := strconv.Atoi(c.Param("product_id"))
+	if err != nil {
+		shared.SendBadRequest(c, "Invalid product ID", err.Error())
+		return
+	}
 
 	var req UpdateStockRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		shared.SendBadRequest(c, "Invalid request payload", err.Error())
 		return
 	}
 
 	inv, err := h.service.UpdateStock(uint(productID), req)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		shared.SendNotFound(c, "Inventory not found", err.Error())
 		return
 	}
 
-	c.JSON(http.StatusOK, ToInventoryResponse(inv))
+	shared.SendOK(c, "Stock updated successfully", ToInventoryResponse(inv))
+}
+
+func (h *Handler) GetByProductID(c *gin.Context) {
+	productID, err := strconv.Atoi(c.Param("product_id"))
+	if err != nil {
+		shared.SendBadRequest(c, "Invalid product ID", err.Error())
+		return
+	}
+
+	inv, err := h.service.FindByProductID(uint(productID))
+	if err != nil {
+		shared.SendNotFound(c, "Inventory not found", err.Error())
+		return
+	}
+
+	shared.SendOK(c, "Inventory fetched successfully", ToInventoryResponse(inv))
 }

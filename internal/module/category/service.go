@@ -1,6 +1,9 @@
 package category
 
-import "errors"
+import (
+	"errors"
+	"pos-gin-api/internal/models"
+)
 
 type Service struct {
 	repo *Repository
@@ -10,12 +13,12 @@ func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
-func (s *Service) Create(req CreateCategoryRequest) (*Category, error) {
+func (s *Service) Create(req CreateCategoryRequest) (*models.Category, error) {
 	if req.Name == "" {
 		return nil, errors.New("category name cannot be empty")
 	}
 
-	category := &Category{
+	category := &models.Category{
 		Name:     req.Name,
 		IsActive: true,
 	}
@@ -27,11 +30,11 @@ func (s *Service) Create(req CreateCategoryRequest) (*Category, error) {
 	return category, nil
 }
 
-func (s *Service) GetAll() ([]Category, error) {
+func (s *Service) GetAll() ([]models.Category, error) {
 	return s.repo.FindAll()
 }
 
-func (s *Service) Update(id uint, req UpdateCategoryRequest) (*Category, error) {
+func (s *Service) Update(id uint, req UpdateCategoryRequest) (*models.Category, error) {
 	if req.Name == "" {
 		return nil, errors.New("category name cannot be empty")
 	}
