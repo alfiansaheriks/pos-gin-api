@@ -2,7 +2,10 @@ package container
 
 import (
 	"fmt"
+	"log"
 
+	"pos-gin-api/internal/config"
+	"pos-gin-api/internal/domain/event"
 	"pos-gin-api/internal/models"
 	"pos-gin-api/internal/module/category"
 	"pos-gin-api/internal/module/inventory"
@@ -11,12 +14,17 @@ import (
 	"pos-gin-api/internal/module/transaction"
 	"pos-gin-api/internal/router"
 
+	eventinfra "pos-gin-api/internal/infra/event"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+
 	"gorm.io/gorm"
 )
 
 // ServiceContainer holds all application dependencies
 type ServiceContainer struct {
 	db                      *gorm.DB
+	cfg                     *config.Config
 	categoryRepository      *category.Repository
 	categoryService         *category.Service
 	categoryHandler         *category.Handler
@@ -31,11 +39,15 @@ type ServiceContainer struct {
 	transactionRepository   *transaction.Repository
 	transactionService      *transaction.Service
 	transactionHandler      *transaction.Handler
+	eventBus                event.EventBus
+	rabbitChannel           *amqp.Channel
+	stockMovementConsumer   *eventinfra.StockMovementConsumer
 }
 
-func New(db *gorm.DB) (*ServiceContainer, error) {
+func New(db *gorm.DB, cfg *config.Config) (*ServiceContainer, error) {
 	sc := &ServiceContainer{
-		db: db,
+		db:  db,
+		cfg: cfg,
 	}
 
 	if err := db.AutoMigrate(&models.Category{}, &models.Inventory{}, &models.Product{}, &models.StockMovement{}, &models.Transaction{}, &models.TransactionItem{}); err != nil {
@@ -59,12 +71,56 @@ func (sc *ServiceContainer) initModules() error {
 	if err := sc.initStockMovementModule(); err != nil {
 		return err
 	}
+	if err := sc.initEventBus(); err != nil {
+		return err
+	}
 	if err := sc.initProductsModule(); err != nil {
 		return err
 	}
 	if err := sc.initTransactionRepository(); err != nil {
 		return err
 	}
+	return nil
+}
+
+func (sc *ServiceContainer) initEventBus() error {
+	conn, err := amqp.Dial(sc.cfg.RabbitMQUrl)
+	if err != nil {
+		return err
+	}
+
+	ch, err := conn.Channel()
+	if err != nil {
+		return err
+	}
+
+	_, err = ch.QueueDeclare(
+		event.TransactionCreatedEventName,
+		true,
+		false,
+		false,
+		false,
+		nil,
+	)
+	if err != nil {
+		return err
+	}
+
+	sc.eventBus = eventinfra.NewRabbitMQPublisher(ch)
+
+	sc.rabbitChannel = ch
+
+	// Create stock movement consumer
+	sc.stockMovementConsumer = eventinfra.NewStockMovementConsumer(sc.stockMovementService, sc.db)
+
+	// Start consumer in a goroutine
+	consumer := eventinfra.NewRabbitMQConsumer(ch)
+	go func() {
+		if err := consumer.Consume(event.TransactionCreatedEventName, sc.stockMovementConsumer.Handle); err != nil {
+			log.Printf("Failed to start consumer: %v", err)
+		}
+	}()
+
 	return nil
 }
 
@@ -97,7 +153,7 @@ func (sc *ServiceContainer) initStockMovementModule() error {
 
 func (sc *ServiceContainer) initTransactionRepository() error {
 	sc.transactionRepository = transaction.NewRepository(sc.db)
-	sc.transactionService = transaction.NewService(sc.transactionRepository, sc.db, sc.productsRepository, sc.stockMovementService)
+	sc.transactionService = transaction.NewService(sc.transactionRepository, sc.db, sc.productsRepository, sc.eventBus)
 	sc.transactionHandler = transaction.NewHandler(sc.transactionService)
 	return nil
 }

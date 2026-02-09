@@ -22,7 +22,7 @@ func NewApp() (*App, error) {
 	db := database.NewDatabase(cfg.DbUrl)
 
 	// Initialize service container with all dependencies
-	svc, err := container.New(db)
+	svc, err := container.New(db, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize container: %w", err)
 	}

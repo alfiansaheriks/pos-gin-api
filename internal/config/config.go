@@ -8,8 +8,9 @@ import (
 )
 
 type Config struct {
-	DbUrl string
-	Port  string
+	DbUrl       string
+	Port        string
+	RabbitMQUrl string
 }
 
 func LoadConfig() *Config {
@@ -27,8 +28,14 @@ func LoadConfig() *Config {
 		log.Fatal("DB_URL environment variable is required")
 	}
 
+	rabbitMQUrl := os.Getenv("RABBITMQ_URL")
+	if rabbitMQUrl == "" {
+		log.Fatal("RABBITMQ_URL environment variable is required")
+	}
+
 	return &Config{
-		DbUrl: dbUrl,
-		Port:  port,
+		DbUrl:       dbUrl,
+		Port:        port,
+		RabbitMQUrl: rabbitMQUrl,
 	}
 }

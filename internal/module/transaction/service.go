@@ -1,83 +1,74 @@
 package transaction
 
 import (
-	"errors"
 	"fmt"
 	"math"
+	"pos-gin-api/internal/domain/event"
 	"pos-gin-api/internal/models"
 	"pos-gin-api/internal/module/products"
-	"pos-gin-api/internal/module/stockmovement"
 	"time"
 
 	"gorm.io/gorm"
 )
 
 type Service struct {
-	repo         *Repository
-	db           *gorm.DB
-	productRepo  *products.Repository
-	stockService *stockmovement.Service
+	repo        *Repository
+	db          *gorm.DB
+	productRepo *products.Repository
+	eventBus    event.EventBus
 }
 
-func NewService(repo *Repository, db *gorm.DB, productRepo *products.Repository, stockService *stockmovement.Service) *Service {
+func NewService(repo *Repository, db *gorm.DB, productRepo *products.Repository, eventbus event.EventBus) *Service {
 	return &Service{
-		repo:         repo,
-		db:           db,
-		productRepo:  productRepo,
-		stockService: stockService,
+		repo:        repo,
+		db:          db,
+		productRepo: productRepo,
+		eventBus:    eventbus,
 	}
 }
 
 func (s *Service) Create(req CreateTransactionRequest) (*models.Transaction, error) {
-	var result *models.Transaction
+	var trx *models.Transaction
 
 	err := s.db.Transaction(func(tx *gorm.DB) error {
-		var total int
+		var total int64
 		var items []models.TransactionItem
 
 		for _, item := range req.Items {
 			p, err := s.productRepo.FindByID(item.ProductID)
 			if err != nil {
-				return errors.New("product not found")
+				return fmt.Errorf("product with ID %d not found: %w", item.ProductID, err)
 			}
 
-			subtotal := item.Qty * int(p.Price)
+			subtotal := int64(item.Qty) * p.Price
 			total += subtotal
 
 			items = append(items, models.TransactionItem{
 				ProductID: p.ID,
 				Qty:       item.Qty,
 				Price:     p.Price,
-				Subtotal:  int64(subtotal),
+				Subtotal:  subtotal,
 			})
 		}
 
-		trx := &models.Transaction{
+		t := &models.Transaction{
 			InvoiceNo:   generateInvoiceNo(),
-			TotalAmount: int64(total),
+			TotalAmount: total,
 		}
 
-		if err := s.repo.CreateTx(tx, trx); err != nil {
+		if err := s.repo.CreateTx(tx, t); err != nil {
 			return err
 		}
 
 		for i := range items {
-			items[i].TransactionID = trx.ID
-
-			if err := s.stockService.CreateWithTx(tx, stockmovement.CreateStockMovementRequest{
-				ProductID: items[i].ProductID,
-				Type:      "OUT",
-				Quantity:  items[i].Qty,
-			}); err != nil {
-				return err
-			}
+			items[i].TransactionID = t.ID
 		}
 
 		if err := s.repo.CreateItemsTx(tx, items); err != nil {
 			return err
 		}
 
-		result = trx
+		trx = t
 		return nil
 	})
 
@@ -85,7 +76,28 @@ func (s *Service) Create(req CreateTransactionRequest) (*models.Transaction, err
 		return nil, err
 	}
 
-	return result, nil
+	eventItems := make([]event.Item, len(req.Items))
+	for i, item := range req.Items {
+		eventItems[i] = event.Item{
+			ProductID: item.ProductID,
+			Qty:       item.Qty,
+		}
+	}
+
+	err = s.eventBus.Publish(
+		event.TransactionCreatedEventName,
+		event.TransactionCreatedEvent{
+			TransactionID: trx.ID,
+			InvoiceNo:     trx.InvoiceNo,
+			Items:         eventItems,
+		},
+	)
+
+	if err != nil {
+		return nil, err
+	}
+
+	return trx, nil
 }
 
 func generateInvoiceNo() string {

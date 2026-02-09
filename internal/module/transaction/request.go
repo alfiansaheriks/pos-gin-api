@@ -1,7 +1,7 @@
 package transaction
 
 type CreateTransactionRequest struct {
-	Items []TransactionItemRequest `json:"items" binding:"required,min=1"`
+	Items []TransactionItemRequest `json:"items" binding:"required"`
 }
 
 type TransactionItemRequest struct {

@@ -55,12 +55,7 @@ func (s *Service) Create(req CreateProductRequest) (*models.Product, error) {
 			return errors.New("stock movement service is not initialized")
 		}
 
-		if err := s.stockMovementService.CreateWithTx(tx, stockmovement.CreateStockMovementRequest{
-			ProductID: p.ID,
-			Type:      "IN",
-			Quantity:  req.InitialStock,
-			Note:      "Initial stock on product creation",
-		}); err != nil {
+		if err := s.stockMovementService.In(tx, p.ID, req.InitialStock, "Initial stock on product creation"); err != nil {
 			return err
 		}
 

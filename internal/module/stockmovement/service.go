@@ -14,7 +14,11 @@ type Service struct {
 	db            *gorm.DB
 }
 
-func NewService(repo *Repository, inventoryRepo *inventory.Repository, db *gorm.DB) *Service {
+func NewService(
+	repo *Repository,
+	inventoryRepo *inventory.Repository,
+	db *gorm.DB,
+) *Service {
 	return &Service{
 		repo:          repo,
 		inventoryRepo: inventoryRepo,
@@ -22,43 +26,71 @@ func NewService(repo *Repository, inventoryRepo *inventory.Repository, db *gorm.
 	}
 }
 
-func (s *Service) Create(req CreateStockMovementRequest) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		return s.createWithTx(tx, req)
-	})
+func (s *Service) In(
+	tx *gorm.DB,
+	productID uint,
+	qty int,
+	note string,
+) error {
+	return s.move(tx, productID, "IN", qty, note)
 }
 
-func (s *Service) CreateWithTx(tx *gorm.DB, req CreateStockMovementRequest) error {
-	return s.createWithTx(tx, req)
+func (s *Service) Out(
+	tx *gorm.DB,
+	productID uint,
+	qty int,
+	note string,
+) error {
+	return s.move(tx, productID, "OUT", qty, note)
 }
 
-func (s *Service) createWithTx(tx *gorm.DB, req CreateStockMovementRequest) error {
-	var inv *models.Inventory
-	if err := tx.Where("product_id = ?", req.ProductID).First(&inv).Error; err != nil {
+func (s *Service) Adjust(
+	tx *gorm.DB,
+	productID uint,
+	qty int,
+	note string,
+) error {
+	return s.move(tx, productID, "ADJUST", qty, note)
+}
+
+func (s *Service) move(
+	tx *gorm.DB,
+	productID uint,
+	mType string,
+	qty int,
+	note string,
+) error {
+	var inv models.Inventory
+
+	if err := tx.
+		Where("product_id = ?", productID).
+		First(&inv).Error; err != nil {
 		return errors.New("inventory not found")
 	}
 
-	switch req.Type {
+	switch mType {
 	case "IN":
-		inv.Stock += req.Quantity
+		inv.Stock += qty
+
 	case "OUT":
-		if inv.Stock < req.Quantity {
-			return errors.New("insufficent stock")
+		if inv.Stock < qty {
+			return errors.New("insufficient stock")
 		}
-		inv.Stock -= req.Quantity
+		inv.Stock -= qty
+
 	case "ADJUST":
-		inv.Stock = req.Quantity
+		inv.Stock = qty
 	}
 
-	if err := tx.Save(inv).Error; err != nil {
+	if err := tx.Save(&inv).Error; err != nil {
 		return err
 	}
 
 	movement := &models.StockMovement{
-		ProductID: req.ProductID,
-		Type:      req.Type,
-		Quantity:  req.Quantity,
-		Note:      req.Note,
+		ProductID: productID,
+		Type:      mType,
+		Quantity:  qty,
+		Note:      note,
 	}
 
 	return s.repo.CreateTx(tx, movement)
