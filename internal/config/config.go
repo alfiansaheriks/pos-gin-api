@@ -11,6 +11,9 @@ type Config struct {
 	DbUrl       string
 	Port        string
 	RabbitMQUrl string
+
+	TelegramBotToken string
+	TelegramChatID   string
 }
 
 func LoadConfig() *Config {
@@ -33,9 +36,21 @@ func LoadConfig() *Config {
 		log.Fatal("RABBITMQ_URL environment variable is required")
 	}
 
+	telegramBotToken := os.Getenv("BOT_TOKEN")
+	if telegramBotToken == "" {
+		log.Fatal("BOT_TOKEN environment variable is required")
+	}
+
+	telegramChatID := os.Getenv("CHAT_ID")
+	if telegramChatID == "" {
+		log.Fatal("CHAT_ID environment variable is required")
+	}
+
 	return &Config{
-		DbUrl:       dbUrl,
-		Port:        port,
-		RabbitMQUrl: rabbitMQUrl,
+		DbUrl:            dbUrl,
+		Port:             port,
+		RabbitMQUrl:      rabbitMQUrl,
+		TelegramBotToken: telegramBotToken,
+		TelegramChatID:   telegramChatID,
 	}
 }

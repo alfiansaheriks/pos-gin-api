@@ -103,12 +103,18 @@ func (uc *TransactionUseCase) CreateTransaction(req dto.CreateTransactionRequest
 	}
 
 	// Publish event
-	eventItems := make([]event.Item, len(req.Items))
-	for i, item := range req.Items {
-		eventItems[i] = event.Item{
-			ProductID: item.ProductID,
-			Qty:       item.Qty,
+	eventItems := make([]event.Item, 0, len(req.Items))
+	for _, item := range req.Items {
+		product, err := uc.productRepo.FindByID(item.ProductID)
+		if err != nil {
+			continue
 		}
+		eventItems = append(eventItems, event.Item{
+			ProductID:   item.ProductID,
+			ProductName: product.Name,
+			Qty:         item.Qty,
+			Price:       float64(product.Price),
+		})
 	}
 
 	evt := event.TransactionCreatedEvent{
@@ -117,6 +123,7 @@ func (uc *TransactionUseCase) CreateTransaction(req dto.CreateTransactionRequest
 		Items:         eventItems,
 	}
 
+	// Publish event with proper routing key
 	if err := uc.eventBus.Publish(event.TransactionCreatedEventName, evt); err != nil {
 		return nil, fmt.Errorf("failed to publish event: %w", err)
 	}

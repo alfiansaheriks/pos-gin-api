@@ -7,6 +7,8 @@ type TransactionCreatedEvent struct {
 }
 
 type Item struct {
-	ProductID uint `json:"product_id"`
-	Qty       int  `json:"qty"`
+	ProductID   uint    `json:"product_id"`
+	ProductName string  `json:"product_name"`
+	Qty         int     `json:"qty"`
+	Price       float64 `json:"price"`
 }

@@ -10,6 +10,7 @@ import (
 	"pos-gin-api/internal/application/usecases"
 	"pos-gin-api/internal/domain/event"
 	"pos-gin-api/internal/infrastructure/messaging/handlers"
+	"pos-gin-api/internal/infrastructure/notification"
 )
 
 // EventSetup handles initialization of event bus, publishers, and consumers
@@ -48,17 +49,27 @@ func NewEventSetup(rabbitMQUrl string) (*EventSetup, error) {
 // RegisterConsumers registers all event consumers
 func (es *EventSetup) RegisterConsumers(
 	stockUseCase *usecases.StockMovementUseCase,
+	telegram *notification.TelegramClient,
 	db *gorm.DB,
 ) error {
-	// Register stock movement consumer
 	stockConsumer := handlers.NewStockMovementConsumer(stockUseCase, db)
+	telegramConsumer := handlers.NewTelegramNotificationConsumer(telegram)
 
 	go func() {
 		if err := es.consumer.Consume(
-			event.TransactionCreatedEventName,
+			event.StockMovementQueueName,
 			stockConsumer.Handle,
 		); err != nil {
-			log.Printf("failed to start stock movement consumer: %v", err)
+			log.Printf("stock movement consumer error: %v", err)
+		}
+	}()
+
+	go func() {
+		if err := es.consumer.Consume(
+			event.TelegramQueueName,
+			telegramConsumer.Handle,
+		); err != nil {
+			log.Printf("telegram consumer error: %v", err)
 		}
 	}()
 
@@ -87,20 +98,44 @@ func (es *EventSetup) Close() error {
 
 // declareQueues declares all required RabbitMQ queues
 func declareQueues(ch *amqp.Channel) error {
-	queues := []string{
-		event.TransactionCreatedEventName,
+	if err := ch.ExchangeDeclare(
+		event.TransactionExchangeName,
+		"topic",
+		true,
+		false,
+		false,
+		false,
+		nil,
+	); err != nil {
+		return err
 	}
 
-	for _, queue := range queues {
-		_, err := ch.QueueDeclare(
-			queue,
-			true,  // durable
-			false, // delete when unused
-			false, // exclusive
-			false, // no-wait
-			nil,   // arguments
+	queues := []string{
+		event.StockMovementQueueName,
+		event.TelegramQueueName,
+	}
+
+	for _, q := range queues {
+		queue, err := ch.QueueDeclare(
+			q,
+			true,
+			false,
+			false,
+			false,
+			nil,
 		)
+
 		if err != nil {
+			return err
+		}
+
+		if err := ch.QueueBind(
+			queue.Name,
+			"transaction.*",
+			event.TransactionExchangeName,
+			false,
+			nil,
+		); err != nil {
 			return err
 		}
 	}

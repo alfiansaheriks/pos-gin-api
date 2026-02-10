@@ -7,6 +7,7 @@ import (
 	"pos-gin-api/internal/config"
 	"pos-gin-api/internal/domain/entities"
 	messaging "pos-gin-api/internal/infrastructure/messaging"
+	"pos-gin-api/internal/infrastructure/notification"
 	persistenceRepo "pos-gin-api/internal/infrastructure/persistence/repositories"
 	http "pos-gin-api/internal/interfaces/http"
 	"pos-gin-api/internal/interfaces/http/handlers"
@@ -42,6 +43,7 @@ type Container struct {
 
 	// Infrastructure
 	eventBus *messaging.RabbitMQPublisher
+	telegram *notification.TelegramClient
 }
 
 func NewContainer(db *gorm.DB, cfg *config.Config) (*Container, error) {
@@ -130,8 +132,11 @@ func (cc *Container) initEventBus() error {
 		return fmt.Errorf("failed to setup event bus: %w", err)
 	}
 
+	// Initialize telegram client
+	cc.telegram = notification.NewTelegramClient(cc.cfg.TelegramBotToken, cc.cfg.TelegramChatID)
+
 	// Register consumers
-	if err := setup.RegisterConsumers(cc.stockMovementUseCase, cc.db); err != nil {
+	if err := setup.RegisterConsumers(cc.stockMovementUseCase, cc.telegram, cc.db); err != nil {
 		return fmt.Errorf("failed to register consumers: %w", err)
 	}
 

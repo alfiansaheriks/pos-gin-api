@@ -35,7 +35,9 @@ func (c *RabbitMQConsumer) Consume(queueName string, handler func([]byte) error)
 		for msg := range msgs {
 			if err := handler(msg.Body); err != nil {
 				log.Println("consumer error:", err)
-				_ = msg.Nack(false, true)
+				// Don't requeue on error - acknowledge and move on
+				// to prevent infinite retry loops
+				_ = msg.Ack(false)
 				continue
 			}
 

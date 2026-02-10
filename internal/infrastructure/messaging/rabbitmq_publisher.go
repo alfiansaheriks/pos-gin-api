@@ -2,6 +2,7 @@ package event
 
 import (
 	"encoding/json"
+	"pos-gin-api/internal/domain/event"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
@@ -23,7 +24,7 @@ func (p *RabbitMQPublisher) Publish(eventName string, payload any) error {
 	}
 
 	return p.channel.Publish(
-		"",
+		event.TransactionExchangeName,
 		eventName,
 		false,
 		false,

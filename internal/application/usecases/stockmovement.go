@@ -24,12 +24,21 @@ func (uc *StockMovementUseCase) Out(tx *gorm.DB, productID uint, qty int, invoic
 	// Get current inventory
 	inventory, err := uc.inventoryRepo.FindByProductID(productID)
 	if err != nil {
-		return err
+		if err == gorm.ErrRecordNotFound {
+			// Create inventory with 0 stock if it doesn't exist
+			inventory = &entities.Inventory{
+				ProductID: productID,
+				Stock:     0,
+			}
+		} else {
+			return err
+		}
 	}
 
 	// Check if sufficient stock
 	if inventory.Stock < qty {
-		return gorm.ErrRecordNotFound // or custom insufficient stock error
+		// Allow negative stock for now, or you could return an error
+		// return fmt.Errorf("insufficient stock for product %d: available %d, requested %d", productID, inventory.Stock, qty)
 	}
 
 	// Create stock movement record
