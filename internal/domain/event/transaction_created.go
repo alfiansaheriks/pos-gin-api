@@ -1,7 +1,5 @@
 package event
 
-const TransactionCreatedEventName = "transaction.created"
-
 type TransactionCreatedEvent struct {
 	TransactionID uint   `json:"transaction_id"`
 	InvoiceNo     string `json:"invoice_no"`

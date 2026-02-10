@@ -5,13 +5,13 @@ import (
 
 	"pos-gin-api/internal/config"
 	"pos-gin-api/internal/container"
-	"pos-gin-api/internal/infra/database"
-	"pos-gin-api/internal/router"
+	persistence "pos-gin-api/internal/infrastructure/persistence"
+	http "pos-gin-api/internal/interfaces/http"
 )
 
 type App struct {
 	config *config.Config
-	sr     *router.Server
+	sr     *http.Server
 }
 
 func NewApp() (*App, error) {
@@ -19,17 +19,17 @@ func NewApp() (*App, error) {
 	cfg := config.LoadConfig()
 
 	// Initialize database
-	db := database.NewDatabase(cfg.DbUrl)
+	db := persistence.NewDatabase(cfg.DbUrl)
 
-	// Initialize service container with all dependencies
-	svc, err := container.New(db, cfg)
+	// Initialize clean architecture container
+	svc, err := container.NewContainer(db, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize container: %w", err)
 	}
 
 	// Setup router
-	sr := router.NewServer()
-	router.RegisterRoutes(sr.Engine, svc.GetRouterContainer())
+	sr := http.NewServer()
+	http.RegisterRoutes(sr.Engine, svc.GetHTTPContainer())
 
 	return &App{
 		config: cfg,
